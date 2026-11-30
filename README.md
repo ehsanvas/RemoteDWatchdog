@@ -14,7 +14,7 @@ The launcher registers the monitoring service for automatic startup on a fresh i
 
 - The default settings block an IP for 24 hours after its 11th invalid-credential attempt within a rolling 15-minute window. Wrong passwords and unknown usernames count toward the same per-IP limit.
 - The service correlates Windows Security events with RDP events. Windows Firewall rules block inbound TCP and UDP on the configured RDP listener port. Local policy must allow these firewall rules.
-- The dashboard shows active blocks and the ten most recent sign-in events, with manual refresh and a 30-second automatic refresh. You can change the threshold and time window, exempt individual IPv4 and IPv6 addresses, or clear existing blocks and counters.
+- The dashboard shows active blocks and the ten most recent sign-in events, with manual refresh and a 30-second automatic refresh. Open **Settings** from the menu bar to change the threshold and time window or exempt individual IPv4 and IPv6 addresses. Use **Unblock all** on the dashboard to clear existing blocks and counters.
 - IP countries are looked up offline using the bundled DB-IP Country Lite database. Unavailable results show as `Unknown`. An IP can represent a shared network, gateway, or proxy.
 
 ## Updates
