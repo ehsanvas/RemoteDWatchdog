@@ -8,13 +8,14 @@ RemoteDWatchdog watches Windows sign-in events, counts invalid RDP credentials p
 
 ![RemoteDWatchdog dashboard showing the Settings menu, monitoring status, update button, blocked IP addresses, and recent RDP sign-in events](docs/images/dashboard.png)
 
-*These images are rendered from the actual v1.1.1 Windows Forms interface with synthetic demonstration data. The example IP addresses, accounts, and blocks are not live server records. Reserved example addresses display `Unknown` for their country.*
+*These images are rendered from the actual v1.1.2 Windows Forms interface with synthetic demonstration data. The example IP addresses, accounts, and blocks are not live server records. Reserved example addresses display `Unknown` for their country.*
 
 ## Features
 
 - **Automatic blocking:** wrong passwords and unknown usernames contribute to the same per-IP limit.
 - **Background monitoring:** the Windows service starts automatically; the dashboard can stay in the tray.
 - **Recent activity:** inspect the last ten correlated RDP sign-in events, including source IP, account, country, and result.
+- **Quick IP copying:** double-click an IP address in either table to copy just that address.
 - **Editable settings:** choose the allowed attempts, time window, and exact IP addresses to exempt.
 - **Offline country lookup:** a bundled DB-IP Country Lite database; unavailable lookups display `Unknown`.
 - **GitHub updates:** check for a new release and download it from inside the dashboard.
@@ -47,6 +48,8 @@ The top-right area shows the application version and update status. Select **Che
 
 The upper table lists the application's active blocks:
 
+Double-click a cell in the **IP address** column to copy its address to the clipboard. The small hint above the table briefly changes to **IP copied.** after a successful copy.
+
 | Column | Meaning |
 | --- | --- |
 | IP address | The source IPv4 or IPv6 address being blocked. |
@@ -59,6 +62,8 @@ The upper table lists the application's active blocks:
 ### Last 10 RDP sign-in events
 
 The lower table shows the ten most recent sign-ins that the service could correlate with RDP. Select **Refresh** to reload it immediately. While the dashboard is running, this table also refreshes automatically every **30 seconds**.
+
+Double-click a cell in the **Source IP** column to copy the address. Column headers and other cells do not trigger this shortcut. If the clipboard is temporarily unavailable, the hint asks you to try again.
 
 | Column | Meaning |
 | --- | --- |

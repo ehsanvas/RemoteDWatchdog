@@ -50,6 +50,10 @@ internal sealed class MainForm : Form
     private readonly DataGridView requests = CreateGrid("Time (local)", "Source IP", "Country", "Account", "Result");
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1500 };
     private readonly System.Windows.Forms.Timer recentTimer = new() { Interval = 30_000 };
+    private const string CopyIpHint = "Double-click an IP to copy";
+    private readonly Label blockCopyHint = CreateCopyHint();
+    private readonly Label recentCopyHint = CreateCopyHint();
+    private readonly System.Windows.Forms.Timer copyFeedbackTimer = new() { Interval = 3000 };
     private List<RdpBlock> displayedBlocks = [];
     private List<RdpRequest> displayedRequests = [];
 
@@ -101,7 +105,7 @@ internal sealed class MainForm : Form
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(18) };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
@@ -117,21 +121,29 @@ internal sealed class MainForm : Form
         top.Controls.Add(updates, 1, 0);
         layout.Controls.Add(top, 0, 0);
 
-        var blockHeader = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        var blockHeader = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            WrapContents = true,
+            Padding = new Padding(0, 0, 0, 8)
+        };
         blockHeader.Controls.Add(LabelFor("Blocked IP addresses"));
         blockHeader.Controls.Add(unblock);
+        blockHeader.Controls.Add(blockCopyHint);
         layout.Controls.Add(blockHeader, 0, 1);
         layout.Controls.Add(blocks, 0, 2);
         var recentHeader = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            WrapContents = false,
+            WrapContents = true,
             Padding = new Padding(0, 0, 0, 8)
         };
         recentHeader.Controls.Add(LabelFor("Last 10 RDP sign-in events"));
         var refresh = new Button { Text = "Refresh", AutoSize = true };
         recentHeader.Controls.Add(refresh);
+        recentHeader.Controls.Add(recentCopyHint);
         layout.Controls.Add(recentHeader, 0, 3);
         layout.Controls.Add(requests, 0, 4);
         layout.Controls.Add(new Label
@@ -152,6 +164,13 @@ internal sealed class MainForm : Form
         Controls.Add(menu);
 
         unblock.Click += (_, _) => RequestUnblock();
+        blocks.CellDoubleClick += (_, e) => CopyIp(blocks, e, 0, blockCopyHint);
+        requests.CellDoubleClick += (_, e) => CopyIp(requests, e, 1, recentCopyHint);
+        copyFeedbackTimer.Tick += (_, _) =>
+        {
+            copyFeedbackTimer.Stop();
+            blockCopyHint.Text = recentCopyHint.Text = CopyIpHint;
+        };
         timer.Tick += (_, _) =>
         {
             if (showRequest.WaitOne(0))
@@ -259,6 +278,7 @@ internal sealed class MainForm : Form
             updateTimer.Dispose();
             timer.Dispose();
             recentTimer.Dispose();
+            copyFeedbackTimer.Dispose();
             trayIcon.Dispose();
             trayMenu.Dispose();
             countries.Dispose();
@@ -326,6 +346,35 @@ internal sealed class MainForm : Form
 
     private void ShowError(string action, Exception error) =>
         MessageBox.Show(this, error.Message, action, MessageBoxButtons.OK, MessageBoxIcon.Error);
+
+    private void CopyIp(DataGridView grid, DataGridViewCellEventArgs e, int ipColumn, Label feedback)
+    {
+        if (e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count || e.ColumnIndex != ipColumn ||
+            grid.Rows[e.RowIndex].Cells[ipColumn].Value is not string ip || string.IsNullOrWhiteSpace(ip))
+            return;
+
+        try
+        {
+            Clipboard.SetText(ip);
+            feedback.Text = "IP copied.";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            feedback.Text = "Couldn't copy. Try again.";
+        }
+
+        copyFeedbackTimer.Stop();
+        copyFeedbackTimer.Start();
+    }
+
+    private static Label CreateCopyHint() => new()
+    {
+        Text = CopyIpHint,
+        AutoSize = true,
+        Font = new Font("Segoe UI", 9),
+        ForeColor = SystemColors.GrayText,
+        Margin = new Padding(12, 10, 3, 0)
+    };
 
     private static Label LabelFor(string text) =>
         new() { Text = text, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 8, 6, 4) };
