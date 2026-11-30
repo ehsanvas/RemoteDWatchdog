@@ -20,23 +20,6 @@ internal static class Program
 
         using var form = new MainForm(new GuardStore(GuardStore.GetDirectory(args is ["--legacy-service"])), showRequest);
         Application.Run(form);
-
-        if (form.PendingUpdate is { } launcher)
-        {
-            showRequest.Dispose();
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(launcher)
-                {
-                    UseShellExecute = true,
-                    WorkingDirectory = Path.GetDirectoryName(launcher)
-                })?.Dispose();
-            }
-            catch (System.ComponentModel.Win32Exception error)
-            {
-                MessageBox.Show(error.Message, "Could not start update", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
     }
 }
 
@@ -61,15 +44,6 @@ internal sealed class MainForm : Form
     private readonly ContextMenuStrip trayMenu = new();
     private readonly NotifyIcon trayIcon = new();
     private bool exitRequested;
-    private readonly HttpClient updateHttpClient = GitHubUpdates.CreateClient();
-    private readonly CancellationTokenSource updateLifetime = new();
-    private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 60 * 60 * 1000 };
-    private readonly Label updateStatus = new() { AutoSize = true, Margin = new Padding(3, 8, 6, 0) };
-    private readonly Button updateButton = new() { Text = "Check for updates", AutoSize = true };
-    private GitHubUpdates.AvailableUpdate? availableUpdate;
-    private bool updateBusy;
-
-    public string? PendingUpdate { get; private set; }
 
     public MainForm(GuardStore store, EventWaitHandle showRequest)
     {
@@ -104,23 +78,14 @@ internal sealed class MainForm : Form
         BackColor = Color.FromArgb(244, 247, 251);
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new Padding(18) };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 83));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1 };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        status.TextAlign = ContentAlignment.MiddleLeft;
-        top.Controls.Add(status, 0, 0);
-        var updates = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
-        updates.Controls.Add(updateStatus);
-        updates.Controls.Add(updateButton);
-        top.Controls.Add(updates, 1, 0);
-        layout.Controls.Add(top, 0, 0);
+        layout.Controls.Add(status, 0, 0);
 
         var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 2 };
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -177,76 +142,14 @@ internal sealed class MainForm : Form
         };
         refresh.Click += (_, _) => RefreshDashboard(refreshRequests: true);
         recentTimer.Tick += (_, _) => RefreshDashboard(refreshRequests: true);
-        updateButton.Click += async (_, _) => await CheckOrInstallUpdateAsync(install: availableUpdate is not null);
-        updateTimer.Tick += async (_, _) => await CheckOrInstallUpdateAsync(install: false);
-        FormClosed += (_, _) => updateLifetime.Cancel();
-        Shown += async (_, _) =>
+        Shown += (_, _) =>
         {
             LoadSettings();
             RefreshDashboard(refreshRequests: true);
             trayIcon.Visible = true;
             timer.Start();
             recentTimer.Start();
-            updateTimer.Start();
-            await CheckOrInstallUpdateAsync(install: false);
         };
-    }
-
-    private async Task CheckOrInstallUpdateAsync(bool install)
-    {
-        if (updateBusy)
-            return;
-
-        var version = typeof(MainForm).Assembly.GetName().Version!;
-        var updater = new GitHubUpdates(updateHttpClient);
-        updateBusy = true;
-        updateButton.Enabled = false;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(updateLifetime.Token);
-        timeout.CancelAfter(TimeSpan.FromMinutes(2));
-
-        try
-        {
-            if (install && availableUpdate is { } update)
-            {
-                updateStatus.Text = $"Downloading {update.Tag}â€¦";
-                var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RemoteDWatchdog.DotNet");
-                var launcher = await updater.DownloadAsync(update, root, timeout.Token);
-                if (IsDisposed)
-                    return;
-
-                PendingUpdate = launcher;
-                exitRequested = true;
-                Close();
-                return;
-            }
-
-            availableUpdate = await updater.CheckAsync(version, timeout.Token);
-            if (IsDisposed)
-                return;
-
-            updateStatus.Text = availableUpdate is { } latest
-                ? $"Update {latest.Tag} available"
-                : $"v{version.ToString(3)} is up to date";
-        }
-        catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or
-                                      System.Text.Json.JsonException or InvalidOperationException or OperationCanceledException)
-        {
-            if (IsDisposed)
-                return;
-
-            updateStatus.Text = install ? "Update failed" : "Could not check for updates";
-            if (install)
-                ShowError("Update failed", error);
-        }
-        finally
-        {
-            updateBusy = false;
-            if (!IsDisposed)
-            {
-                updateButton.Text = availableUpdate is null ? "Check for updates" : "Update";
-                updateButton.Enabled = true;
-            }
-        }
     }
 
     private void ShowDashboard()
@@ -269,12 +172,8 @@ internal sealed class MainForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && !IsDisposed)
+        if (disposing)
         {
-            updateLifetime.Cancel();
-            updateLifetime.Dispose();
-            updateHttpClient.Dispose();
-            updateTimer.Dispose();
             timer.Dispose();
             recentTimer.Dispose();
             trayIcon.Dispose();
