@@ -17,6 +17,12 @@ The launcher registers the monitoring service for automatic startup on a fresh i
 - The dashboard shows active blocks and the ten most recent sign-in events, with manual refresh and a 30-second automatic refresh. You can change the threshold and time window, exempt individual IPv4 and IPv6 addresses, or clear existing blocks and counters.
 - IP countries are looked up offline using the bundled DB-IP Country Lite database. Unavailable results show as `Unknown`. An IP can represent a shared network, gateway, or proxy.
 
+## Updates
+
+The dashboard checks GitHub when it opens and hourly while running. The top
+of the window shows available updates. Select **Update** to download and verify
+the release package and run the upgrade. Version 1.0.0 needs one manual upgrade.
+
 ## Build from source
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) on Windows, then run:
