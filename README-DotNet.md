@@ -52,7 +52,7 @@ Remote interactive events can be identified by their source IP. For a network
 logon such as NLA, the service correlates source IP and port with an RDP TCP
 event. When Windows omits the source port on a failed logon, the service can
 correlate it with an RDP credential failure (event 140) from the same IP within
-10 milliseconds. For an unknown account with a missing source port, a single unclaimed RDP TCP connection from the same IP within the preceding second also qualifies. The dashboard shows the last ten correlated RDP sign-in
+10 milliseconds. For a wrong password or unknown account with a missing source port, a single unclaimed RDP TCP connection from the same IP within the preceding second also qualifies. Ambiguous or older connections are not used for this fallback. The dashboard shows the last ten correlated RDP sign-in
 events. Connections already rejected by the firewall cannot reach the listener. Group policy must allow local
 firewall rules. An IP visible to the host may be shared by multiple clients.
 

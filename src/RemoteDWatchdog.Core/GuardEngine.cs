@@ -75,9 +75,10 @@ public static class GuardEngine
                 }
             }
             if (item.LogonType == 3 && item.EventId == 4625 && item.SourcePort == 0 &&
-                item.UnknownAccount && connection is null)
+                (item.WrongPassword || item.UnknownAccount) && connection is null)
             {
-                // For an unknown account, some RDP clients produce only a TCP accept and the Security failure.
+                // Some RDP clients omit both the Security source port and event 140 for invalid credentials.
+                // Require a single recent, unclaimed RDP connection before attributing a network logon to RDP.
                 var candidates = byIp[ip].Where(r => r.Utc <= item.Utc &&
                     item.Utc - r.Utc <= MissingPortConnectionWindow &&
                     connections[r.Key].Result == "TCP accepted").Take(2).ToArray();
