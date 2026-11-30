@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>RemoteDWatchdog.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="RemoteDWatchdog.ico" LogicalName="RemoteDWatchdog.ico" />
+    <PackageReference Include="MaxMind.Db" Version="5.2.0" />
+    <None Update="dbip-country-lite.mmdb;CountryDataNotices.txt;MaxMind.Db-LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="..\RemoteDWatchdog.Core\RemoteDWatchdog.Core.csproj" />
+  </ItemGroup>
+</Project>

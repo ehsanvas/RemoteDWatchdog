@@ -1,0 +1,9 @@
+IP geolocation by DB-IP (https://db-ip.com/).
+DB-IP IP to Country Lite, November 2026.
+Source: https://db-ip.com/db/lite.php
+Database license: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+The database was decompressed for distribution.
+
+The MaxMind.Db reader is distributed under the Apache License 2.0.
+See MaxMind.Db-LICENSE.txt.
