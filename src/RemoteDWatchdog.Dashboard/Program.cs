@@ -45,10 +45,6 @@ internal sealed class MainForm : Form
     private readonly GuardStore store;
     private readonly CountryLookup countries = new(Path.Combine(AppContext.BaseDirectory, "dbip-country-lite.mmdb"));
     private readonly Label status = new() { AutoEllipsis = true, Dock = DockStyle.Fill };
-    private readonly NumericUpDown threshold = new() { Minimum = 1, Maximum = 10000, Width = 76 };
-    private readonly NumericUpDown window = new() { Minimum = 1, Maximum = 1440, Width = 72 };
-    private readonly TextBox exempt = new() { Dock = DockStyle.Fill, PlaceholderText = "Optional IPv4 or IPv6 addresses" };
-    private readonly Button save = new() { Text = "Save settings", AutoSize = true };
     private readonly Button unblock = new() { Text = "Unblock all", AutoSize = true, Enabled = false };
     private readonly DataGridView blocks = CreateGrid("IP address", "Country", "Expires (local time)", "Firewall");
     private readonly DataGridView requests = CreateGrid("Time (local)", "Source IP", "Country", "Account", "Result");
@@ -103,9 +99,8 @@ internal sealed class MainForm : Form
         Font = new Font("Segoe UI", 10);
         BackColor = Color.FromArgb(244, 247, 251);
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new Padding(18) };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(18) };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 83));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -122,30 +117,11 @@ internal sealed class MainForm : Form
         top.Controls.Add(updates, 1, 0);
         layout.Controls.Add(top, 0, 0);
 
-        var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 2 };
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        fields.Controls.Add(LabelFor("Block after more than"), 0, 0);
-        fields.Controls.Add(threshold, 1, 0);
-        fields.Controls.Add(LabelFor("failed attempts within"), 2, 0);
-        fields.Controls.Add(window, 3, 0);
-        fields.Controls.Add(LabelFor("minutes"), 4, 0);
-        fields.Controls.Add(LabelFor("Exempt IPs"), 0, 1);
-        fields.Controls.Add(exempt, 1, 1);
-        fields.SetColumnSpan(exempt, 3);
-        fields.Controls.Add(save, 4, 1);
-
         var blockHeader = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         blockHeader.Controls.Add(LabelFor("Blocked IP addresses"));
         blockHeader.Controls.Add(unblock);
-        layout.Controls.Add(fields, 0, 1);
-        layout.Controls.Add(blockHeader, 0, 2);
-        layout.Controls.Add(blocks, 0, 3);
+        layout.Controls.Add(blockHeader, 0, 1);
+        layout.Controls.Add(blocks, 0, 2);
         var recentHeader = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -156,18 +132,25 @@ internal sealed class MainForm : Form
         recentHeader.Controls.Add(LabelFor("Last 10 RDP sign-in events"));
         var refresh = new Button { Text = "Refresh", AutoSize = true };
         recentHeader.Controls.Add(refresh);
-        layout.Controls.Add(recentHeader, 0, 4);
-        layout.Controls.Add(requests, 0, 5);
+        layout.Controls.Add(recentHeader, 0, 3);
+        layout.Controls.Add(requests, 0, 4);
         layout.Controls.Add(new Label
         {
             Text = "IP geolocation by DB-IP.com",
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(3, 6, 3, 0)
-        }, 0, 6);
+        }, 0, 5);
+        var menu = new MenuStrip();
+        menu.Items.Add("&Settings", null, (_, _) =>
+        {
+            using var settings = new SettingsDialog(store, Font);
+            settings.ShowDialog(this);
+        });
+        MainMenuStrip = menu;
         Controls.Add(layout);
+        Controls.Add(menu);
 
-        save.Click += (_, _) => SaveSettings();
         unblock.Click += (_, _) => RequestUnblock();
         timer.Tick += (_, _) =>
         {
@@ -182,7 +165,6 @@ internal sealed class MainForm : Form
         FormClosed += (_, _) => updateLifetime.Cancel();
         Shown += async (_, _) =>
         {
-            LoadSettings();
             RefreshDashboard(refreshRequests: true);
             trayIcon.Visible = true;
             timer.Start();
@@ -283,38 +265,6 @@ internal sealed class MainForm : Form
             appIcon.Dispose();
         }
         base.Dispose(disposing);
-    }
-
-    private void LoadSettings()
-    {
-        try
-        {
-            var settings = store.ReadSettings();
-            settings.Validate();
-            threshold.Value = settings.Threshold;
-            window.Value = settings.WindowMinutes;
-            exempt.Text = settings.ExemptIps;
-        }
-        catch (Exception error)
-        {
-            threshold.Value = 10;
-            window.Value = 15;
-            ShowError("Read settings", error);
-        }
-    }
-
-    private void SaveSettings()
-    {
-        try
-        {
-            var settings = new GuardSettings((int)threshold.Value, (int)window.Value, exempt.Text);
-            settings = settings with { ExemptIps = string.Join(", ", settings.Validate()) };
-            store.SaveSettings(settings);
-            exempt.Text = settings.ExemptIps;
-            MessageBox.Show(this, "The monitor will read the saved settings on its next check.", Text,
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception error) { ShowError("Save settings", error); }
     }
 
     private void RequestUnblock()
