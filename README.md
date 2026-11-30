@@ -29,6 +29,7 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.
 
 ```powershell
 dotnet build RemoteDWatchdog.sln -c Release
+dotnet run --project tests/RemoteDWatchdog.Core.Tests -c Release
 .\scripts\Publish-Portable.ps1
 ```
 
