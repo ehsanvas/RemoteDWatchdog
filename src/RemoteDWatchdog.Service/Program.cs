@@ -8,7 +8,7 @@ internal static class Program
     {
         if (args is ["--clear-rules"])
         {
-            new WindowsFirewall().Sync([], 0);
+            new WindowsFirewall().Sync([], 0, new Dictionary<string, string>());
             return;
         }
 

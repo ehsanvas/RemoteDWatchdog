@@ -43,7 +43,7 @@ public static class GuardEngine
         var byEndpoint = connections.Values.OrderByDescending(r => r.Utc).ToLookup(r => (r.Ip, r.SourcePort));
         var byIp = connections.Values.ToLookup(r => r.Ip);
         var rdpFailures = (credentialFailures ?? []).ToLookup(failure => GuardAddress.Normalize(failure.Ip));
-        var blocked = state.Blocks.Select(b => b.Ip).ToHashSet(StringComparer.Ordinal);
+        var blocked = state.Blocks.Where(b => b.SqlInstance is null).Select(b => b.Ip).ToHashSet(StringComparer.Ordinal);
         foreach (var ip in state.Failures.Keys.ToArray())
         {
             state.Failures[ip].RemoveAll(time => time < oldestFailure);
@@ -120,7 +120,8 @@ public static class GuardEngine
         state.Recent = recent.Values.OrderByDescending(r => r.Utc).ThenByDescending(r => r.Key)
             .Take(10).ToList();
         state.Connections = connections.Values.ToList();
-        foreach (var key in state.Seen.Where(entry => entry.Value < now.AddSeconds(-45)).Select(entry => entry.Key).ToArray())
+        foreach (var key in state.Seen.Where(entry => !entry.Key.StartsWith("SQL/", StringComparison.Ordinal) &&
+                     entry.Value < now.AddSeconds(-45)).Select(entry => entry.Key).ToArray())
             state.Seen.Remove(key);
     }
 

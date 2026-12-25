@@ -66,3 +66,11 @@ dataset is CC BY 4.0. To refresh it, replace the dashboard project's
 dbip-country-lite.mmdb with a newer monthly snapshot and republish.
 
 https://db-ip.com/db/lite.php
+
+## SQL Server
+
+The monitor discovers default and named SQL Server Database Engine services via their registered sqlservr.exe paths. With no detected instances it skips the Application log query. Discovery repeats every minute. A missing SQL log does not stop RDP event processing.
+
+Application event 18456 has several causes. This implementation checks the registered provider, then reads the three separate event data fields for login, reason and client. It accepts the English reason “Password did not match that for the login provided.” with a valid remote client address. Other causes and unsupported message formats are skipped. See [Microsoft’s 18456 reference](https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/mssqlserver-18456-database-engine-error).
+
+Each instance has its own per-IP counters across all SQL login names. The eleventh failure inside the configured window (15 minutes by default) creates a 24-hour Windows Firewall rule for inbound TCP to the instance executable. This covers dynamic ports and other TCP endpoints of that executable. SQL and RDP counters and rules are independent. Shared exemptions and Unblock all apply to both. The dashboard combines their latest ten events and identifies the service in each row.
