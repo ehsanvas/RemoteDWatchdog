@@ -39,8 +39,9 @@ public static class GuardAddress
     }
 }
 
-public sealed record RdpRequest(string Key, DateTimeOffset Utc, string Ip, int SourcePort, string Account, string Result);
-public sealed record RdpBlock(Guid Id, string Ip, DateTimeOffset UntilUtc, bool Applied = false);
+public sealed record RdpRequest(string Key, DateTimeOffset Utc, string Ip, int SourcePort, string Account, string Result,
+    string? SqlInstance = null);
+public sealed record RdpBlock(Guid Id, string Ip, DateTimeOffset UntilUtc, bool Applied = false, string? SqlInstance = null);
 public sealed record UnblockRequest(Guid Id);
 
 public sealed class GuardState
@@ -50,6 +51,10 @@ public sealed class GuardState
     public DateTimeOffset? HeartbeatUtc { get; set; }
     public string? Error { get; set; }
     public int Port { get; set; }
+    public string[] SqlInstances { get; set; } = [];
+    public string? SqlError { get; set; }
+    public DateTimeOffset? SqlScanUtc { get; set; }
+    public Dictionary<string, Dictionary<string, List<DateTimeOffset>>> SqlFailures { get; set; } = new();
     public Guid AcknowledgedUnblock { get; set; }
     public List<RdpRequest> Recent { get; set; } = [];
     public List<RdpRequest> Connections { get; set; } = [];

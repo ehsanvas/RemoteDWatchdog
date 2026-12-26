@@ -14,11 +14,11 @@ internal sealed class WindowsFirewall(bool legacy = false)
     private const int Tcp = 6;
     private const int Udp = 17;
 
-    public void Sync(IEnumerable<RdpBlock> blocks, int port)
+    public void Sync(IEnumerable<RdpBlock> blocks, int port, IReadOnlyDictionary<string, string>? sql)
     {
         dynamic policy = Create("HNetCfg.FwPolicy2");
         dynamic rules = policy.Rules;
-        var existing = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var existing = new Dictionary<string, dynamic>(StringComparer.OrdinalIgnoreCase);
         var localPort = port.ToString(CultureInfo.InvariantCulture);
         foreach (dynamic rule in (IEnumerable)rules)
         {
@@ -26,8 +26,9 @@ internal sealed class WindowsFirewall(bool legacy = false)
             string grouping = rule.Grouping;
             if (!string.Equals(grouping, group, StringComparison.Ordinal) || !IsManagedName(name))
                 continue;
-            existing[name] = (string)rule.LocalPorts == localPort && (bool)rule.Enabled &&
-                             (int)rule.Action == BlockAction && (int)rule.Direction == Inbound;
+            if (sql is null && name.StartsWith(prefix + "SQL-", StringComparison.Ordinal))
+                continue; // Preserve existing SQL rules if discovery is temporarily unavailable.
+            existing[name] = rule;
         }
 
         var desired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -35,15 +36,28 @@ internal sealed class WindowsFirewall(bool legacy = false)
         {
             if (GuardAddress.Normalize(block.Ip) != block.Ip || port is < 1 or > 65535)
                 throw new InvalidDataException("A saved block has an invalid IP address or RDP port.");
+            string? program = null;
+            if (block.SqlInstance is not null)
+            {
+                if (sql is null)
+                    continue;
+                if (!sql.TryGetValue(block.SqlInstance, out program) || string.IsNullOrWhiteSpace(program))
+                    throw new InvalidDataException("Cannot resolve the SQL Server executable for a saved block.");
+            }
 
-            foreach (var protocol in new[] { Tcp, Udp })
+            foreach (var protocol in program is null ? new[] { Tcp, Udp } : new[] { Tcp })
             {
                 var suffix = protocol == Tcp ? "TCP" : "UDP";
-                var name = $"{prefix}{block.Id:N}-{suffix}";
+                var name = $"{prefix}{(program is null ? "" : "SQL-")}{block.Id:N}-{suffix}";
                 desired.Add(name);
-                if (existing.TryGetValue(name, out var valid))
+                if (existing.TryGetValue(name, out var current))
                 {
-                    if (valid)
+                    if ((bool)current.Enabled && (int)current.Action == BlockAction &&
+                        (int)current.Direction == Inbound && (int)current.Protocol == protocol &&
+                        (program is null
+                            ? (string)current.LocalPorts == localPort && string.IsNullOrEmpty((string?)current.ApplicationName)
+                            : string.Equals((string?)current.ApplicationName, program, StringComparison.OrdinalIgnoreCase)
+                              && (string)current.LocalPorts == "*"))
                         continue;
                     rules.Remove(name);
                     existing.Remove(name);
@@ -51,10 +65,13 @@ internal sealed class WindowsFirewall(bool legacy = false)
 
                 dynamic rule = Create("HNetCfg.FWRule");
                 rule.Name = name;
-                rule.Description = $"Temporary RDP block for {block.Ip}";
+                rule.Description = $"Temporary {block.SqlInstance ?? "RDP"} block for {block.Ip}";
                 rule.Grouping = group;
                 rule.Protocol = protocol;
-                rule.LocalPorts = localPort;
+                if (program is null)
+                    rule.LocalPorts = localPort;
+                else
+                    rule.ApplicationName = program; // Includes dynamic SQL listener ports, only for this executable.
                 rule.RemoteAddresses = block.Ip;
                 rule.Profiles = AllProfiles;
                 rule.Direction = Inbound;
@@ -74,10 +91,11 @@ internal sealed class WindowsFirewall(bool legacy = false)
     private bool IsManagedName(string name)
     {
         const int idLength = 32;
-        return name.Length == prefix.Length + idLength + 4 &&
+        var offset = name.StartsWith(prefix + "SQL-", StringComparison.Ordinal) ? prefix.Length + 4 : prefix.Length;
+        return name.Length == offset + idLength + 4 &&
             name.StartsWith(prefix, StringComparison.Ordinal) &&
             (name.EndsWith("-TCP", StringComparison.Ordinal) || name.EndsWith("-UDP", StringComparison.Ordinal)) &&
-            Guid.TryParseExact(name.AsSpan(prefix.Length, idLength), "N", out _);
+            Guid.TryParseExact(name.AsSpan(offset, idLength), "N", out _);
     }
 
     private static object Create(string progId) =>

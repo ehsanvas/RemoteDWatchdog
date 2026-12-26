@@ -34,7 +34,7 @@ internal sealed class SettingsDialog : Form
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        fields.Controls.Add(FieldLabel("Allowed failed attempts", threshold), 0, 0);
+        fields.Controls.Add(FieldLabel("Allowed RDP failures", threshold), 0, 0);
         fields.Controls.Add(threshold, 1, 0);
         fields.Controls.Add(FieldLabel("Time window (minutes)", window), 0, 1);
         fields.Controls.Add(window, 1, 1);
@@ -43,7 +43,7 @@ internal sealed class SettingsDialog : Form
 
         var hint = new Label
         {
-            Text = "Separate exempt IP addresses with commas.",
+            Text = "Separate exempt IP addresses with commas.\nSQL Server allows 10 failures per instance.\nBoth services use this window and exempt list.",
             AutoSize = true,
             ForeColor = SystemColors.GrayText
         };

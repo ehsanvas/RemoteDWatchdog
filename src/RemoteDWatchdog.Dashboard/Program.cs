@@ -46,8 +46,8 @@ internal sealed class MainForm : Form
     private readonly CountryLookup countries = new(Path.Combine(AppContext.BaseDirectory, "dbip-country-lite.mmdb"));
     private readonly Label status = new() { AutoEllipsis = true, Dock = DockStyle.Fill };
     private readonly Button unblock = new() { Text = "Unblock all", AutoSize = true, Enabled = false };
-    private readonly DataGridView blocks = CreateGrid("IP address", "Country", "Expires (local time)", "Firewall");
-    private readonly DataGridView requests = CreateGrid("Time (local)", "Source IP", "Country", "Account", "Result");
+    private readonly DataGridView blocks = CreateGrid("IP address", "Country", "Service", "Expires (local time)", "Firewall");
+    private readonly DataGridView requests = CreateGrid("Time (local)", "Source IP", "Country", "Service", "Account", "Result");
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1500 };
     private readonly System.Windows.Forms.Timer recentTimer = new() { Interval = 30_000 };
     private const string CopyIpHint = "Double-click an IP to copy";
@@ -97,9 +97,9 @@ internal sealed class MainForm : Form
         };
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(820, 630);
-        ClientSize = new Size(1020, 740);
-        SetColumnWeights(blocks, 24, 26, 30, 20);
-        SetColumnWeights(requests, 24, 21, 20, 16, 19);
+        ClientSize = new Size(1120, 790);
+        SetColumnWeights(blocks, 21, 19, 20, 24, 16);
+        SetColumnWeights(requests, 21, 17, 15, 15, 15, 17);
         Font = new Font("Segoe UI", 10);
         BackColor = Color.FromArgb(244, 247, 251);
 
@@ -140,7 +140,7 @@ internal sealed class MainForm : Form
             WrapContents = true,
             Padding = new Padding(0, 0, 0, 8)
         };
-        recentHeader.Controls.Add(LabelFor("Last 10 RDP sign-in events"));
+        recentHeader.Controls.Add(LabelFor("Last 10 sign-in events"));
         var refresh = new Button { Text = "Refresh", AutoSize = true };
         recentHeader.Controls.Add(refresh);
         recentHeader.Controls.Add(recentCopyHint);
@@ -308,10 +308,13 @@ internal sealed class MainForm : Form
             var request = store.ReadUnblockRequest();
             var pending = request is not null && request.Id != state?.AcknowledgedUnblock;
             var online = state?.HeartbeatUtc is { } heartbeat && DateTimeOffset.UtcNow - heartbeat < TimeSpan.FromSeconds(30);
+            var sqlStatus = state?.SqlInstances.Length > 0 ? $"  ·  SQL Server ({state.SqlInstances.Length})" : "";
             status.Text = state?.Error is { } error ? $"Monitor error: {error}" :
+                state?.SqlError is { } sqlError ? $"SQL Server error: {sqlError}" :
                 pending && online ? "Unblock request queued…" :
-                online ? $"Monitoring RDP on port {state!.Port}" : "Windows service is offline or starting.";
-            status.ForeColor = online && state?.Error is null ? Color.FromArgb(17, 102, 72) : Color.FromArgb(143, 66, 30);
+                online ? $"Monitoring RDP on port {state!.Port}{sqlStatus}" : "Windows service is offline or starting.";
+            status.ForeColor = online && state?.Error is null && state?.SqlError is null
+                ? Color.FromArgb(17, 102, 72) : Color.FromArgb(143, 66, 30);
             unblock.Enabled = !pending && state?.Blocks.Count > 0;
             if (state is null)
             {
@@ -327,14 +330,16 @@ internal sealed class MainForm : Form
                 displayedBlocks = state.Blocks;
                 blocks.Rows.Clear();
                 foreach (var block in state.Blocks.OrderBy(block => block.UntilUtc))
-                    blocks.Rows.Add(block.Ip, countries.FindCountry(block.Ip), block.UntilUtc.ToLocalTime().ToString("g"), block.Applied ? "Installed" : "Pending");
+                    blocks.Rows.Add(block.Ip, countries.FindCountry(block.Ip), ServiceName(block.SqlInstance),
+                        block.UntilUtc.ToLocalTime().ToString("g"), block.Applied ? "Installed" : "Pending");
             }
             if (refreshRequests && !displayedRequests.SequenceEqual(state.Recent))
             {
                 displayedRequests = state.Recent;
                 requests.Rows.Clear();
                 foreach (var item in state.Recent)
-                    requests.Rows.Add(item.Utc.ToLocalTime().ToString("G"), item.Ip, countries.FindCountry(item.Ip), item.Account, item.Result);
+                    requests.Rows.Add(item.Utc.ToLocalTime().ToString("G"), item.Ip, countries.FindCountry(item.Ip),
+                        ServiceName(item.SqlInstance), item.Account, item.Result);
             }
         }
         catch (Exception error)
@@ -343,6 +348,13 @@ internal sealed class MainForm : Form
             unblock.Enabled = false;
         }
     }
+
+    private static string ServiceName(string? instance) => instance switch
+    {
+        null => "RDP",
+        "MSSQLSERVER" => "SQL Server",
+        _ => "SQL / " + instance.Replace("MSSQL$", "", StringComparison.OrdinalIgnoreCase)
+    };
 
     private void ShowError(string action, Exception error) =>
         MessageBox.Show(this, error.Message, action, MessageBoxButtons.OK, MessageBoxIcon.Error);

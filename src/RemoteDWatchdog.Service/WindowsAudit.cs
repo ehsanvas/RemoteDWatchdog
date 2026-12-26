@@ -1,6 +1,7 @@
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
 using System.Xml.Linq;
+using Microsoft.Win32;
 using RemoteDWatchdog.Core;
 
 namespace RemoteDWatchdog.Service;
@@ -9,6 +10,43 @@ internal static class WindowsAudit
 {
     internal const string TransportLog = "Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational";
     private static readonly XNamespace EventNamespace = "http://schemas.microsoft.com/win/2004/08/events/event";
+
+    public static Dictionary<string, string> FindSqlInstances()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var services = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services")
+            ?? throw new InvalidOperationException("Cannot read Windows service registrations.");
+        foreach (var name in services.GetSubKeyNames())
+        {
+            if (!name.Equals("MSSQLSERVER", StringComparison.OrdinalIgnoreCase) &&
+                !name.StartsWith("MSSQL$", StringComparison.OrdinalIgnoreCase))
+                continue;
+            using var service = services.OpenSubKey(name);
+            if (service?.GetValue("ImagePath") is not string command)
+                continue;
+            const string binary = @"\sqlservr.exe";
+            var end = command.IndexOf(binary, StringComparison.OrdinalIgnoreCase);
+            if (end < 0)
+                continue;
+            var path = command[..(end + binary.Length)].TrimStart(' ', '"');
+            if (Path.IsPathFullyQualified(path) && File.Exists(path))
+                result[name.ToUpperInvariant()] = path;
+        }
+        return result;
+    }
+
+    public static IEnumerable<SqlFailure> ReadSqlFailures(DateTimeOffset from, DateTimeOffset to,
+        IReadOnlyDictionary<string, string> instances)
+    {
+        if (instances.Count == 0)
+            yield break;
+        foreach (var entry in Read("Application", "EventID=18456", from, to))
+        {
+            var failure = SqlGuard.Parse(entry.Record, entry.Utc, entry.Provider, entry.Values, instances);
+            if (failure is not null)
+                yield return failure;
+        }
+    }
 
     public static IEnumerable<TransportEvent> ReadTransport(DateTimeOffset from, DateTimeOffset to)
     {
@@ -65,12 +103,14 @@ internal static class WindowsAudit
                             data[name.Value] = field.Value;
                     }
                 }
-                yield return new AuditRecord(number, time.ToUniversalTime(), record.Id, data);
+                yield return new AuditRecord(number, time.ToUniversalTime(), record.Id, data,
+                    record.ProviderName ?? "", record.Id == 18456 ? fields?.Select(f => f.Value).ToArray() ?? [] : []);
             }
         }
     }
 
-    private sealed record AuditRecord(long Record, DateTimeOffset Utc, int Id, Dictionary<string, string> Data)
+    private sealed record AuditRecord(long Record, DateTimeOffset Utc, int Id, Dictionary<string, string> Data,
+        string Provider, string[] Values)
     {
         public string Field(string name) => Data.GetValueOrDefault(name, "");
     }
